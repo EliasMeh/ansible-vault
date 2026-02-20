@@ -1,0 +1,47 @@
+---
+# tasks file for /root/projet/roles/ansible-vault
+# PARTIE 1 : Verification de la connectivite
+- name: Verifier la connectivite de la machine
+  ansible.builtin.ping:
+
+# PARTIE 2 : Creation de l'utilisateur applicatif
+- name: Creer le groupe applicatif
+  ansible.builtin.group:
+    name: "{{ nom_groupe_app }}"
+    state: present
+
+- name: Creer l'utilisateur applicatif avec mot de passe chiffre
+  ansible.builtin.user:
+    name: "{{ nom_utilisateur_app }}"
+    group: "{{ nom_groupe_app }}"
+    shell: /bin/bash
+    home: "/home/{{ nom_utilisateur_app }}"
+    create_home: true
+    password: "{{ mot_de_passe_utilisateur | string | password_hash('sha512') }}"
+    comment: "Utilisateur applicatif cree par le role ansible-vault"
+
+# PARTIE 3 : Deploiement de la configuration avec secrets
+- name: Creer le repertoire de configuration
+  ansible.builtin.file:
+    path: "{{ repertoire_config }}"
+    state: directory
+    owner: "{{ nom_utilisateur_app }}"
+    group: "{{ nom_groupe_app }}"
+    mode: "0750"
+- name: Deployer le fichier de configuration avec les secrets
+  ansible.builtin.template:
+    src: app_config.conf.j2
+    dest: "{{ repertoire_config }}/app_config.conf"
+    owner: "{{ nom_utilisateur_app }}"
+    group: "{{ nom_groupe_app }}"
+    mode: "0640"
+
+- name: Verifier que le fichier de configuration contient les bonnes valeurs
+  ansible.builtin.shell: |
+    grep -c "mot_de_passe=" {{ repertoire_config }}/app_config.conf
+  register: verification_config
+  changed_when: false
+
+- name: Afficher le resultat de la verification
+  ansible.builtin.debug:
+    msg: "Le fichier de configuration contient {{ verification_config.stdout }} ligne(s) avec un mot de passe"
